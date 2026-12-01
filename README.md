@@ -1,2 +1,2 @@
-# grand-theft-santa
+# Grand Theft Santa
 Christmas Demo 2026
