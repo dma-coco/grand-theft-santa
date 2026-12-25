@@ -1,0 +1,408 @@
+# =====================================================================================
+#  Script de la demo de Noel (Oric Atmos)
+#
+#  Une ligne = une commande. # = commentaire. Les textes sont entre guillemets,
+#  \n force un retour a la ligne dans une bulle.
+#  Durees : en secondes (2s, 1.5s) ou en images (50 images = 1 seconde).
+#  Colonnes : colonnes d'octets de l'ecran HIRES, 0 a 39 (6 pixels chacune).
+#  Lignes : 0 (haut) a 199 (bas).
+#
+#  Apres modification : relancer osdk_build.bat (le script est recompile a chaque fois).
+#
+#  --- Temps et son ---
+#  attendre <duree>
+#  musique <morceau>                  lance un morceau depuis le debut (son nom = son fichier dans
+#                                     le dossier musiques : jingle  mrs_claus  elf_invasion  redemption
+#                                     mission_passed)
+#  musique off                        arrete la musique
+#  musique fin                        laisse la musique finir sa phrase : elle s'arrete a la fin de la
+#                                     prochaine note longue (une ronde, 64 images ou plus) ; le script
+#                                     attend cet arret avant de continuer
+#  musique on                         la reprend la ou elle s'etait arretee
+#  psssh on|off                       souffle du lance-flammes (s'eteint en "shhh")
+#  ploc                               un pas dans la neige
+#                                     (tous les bruitages sont sur le canal C : la musique continue)
+#  neige on|off                       fait tomber la neige / l'enleve
+#
+#  --- Images et ecran ---
+#  charger <image>                    decompresse l'image dans la copie de travail (pas a l'ecran)
+#                                     images : fond_solo  fond_mere  fond_ville
+#  charger noir                       une image vide (toute noire), sans donnees
+#  encre_blanche <ligne>              (copie) encre blanche en debut de ligne a partir de <ligne>
+#                                     pour que la neige se voie dans une zone noire
+#  sol <ligne> <hauteur> [encre]      (copie) sol (pixels allumes) sur les colonnes 1-39 ; encre = sa
+#                                     couleur (0 noir .. 7 blanc, posee en colonne 0), blanc sinon
+#  afficher <mode> [vitesse]          montre la copie a l'ecran
+#  cls <mode> [vitesse]               efface l'ecran (noir)
+#      modes : direct  haut (de haut en bas)  bas (de bas en haut)  gauche (de gauche a droite)
+#              droite (de droite a gauche)  centre (du milieu vers le haut et le bas)
+#              store (8 bandes en meme temps)  rideau (du milieu vers les bords)
+#      vitesse : lignes par image (haut, bas, centre, store ; 4 par defaut)
+#                ou colonnes par image (gauche, droite, rideau ; 1 par defaut)
+#  fondu_sortie [pause]               l'ecran s'assombrit jusqu'au noir (4 niveaux) ; la neige s'arrete
+#  fondu_entree [pause]               l'image de la copie apparait depuis le noir (4 niveaux)
+#                                     pause = images d'attente entre deux niveaux (0 par defaut)
+#
+#  --- Police des bulles et du texte defilant ---
+#  police <nom>                       pose la police polices\<nom>.s dans le jeu de caracteres
+#                                     (les caracteres qu'elle n'a pas restent ceux de la ROM, en gras) ;
+#                                     police rom : revient a celle de la ROM. Polices : gta
+#                                     Les polices sont chargees dans la copie de l'image et ne
+#                                     servent qu'au debut : "police <nom>" doit venir avant le
+#                                     premier "charger" (police rom reste possible ensuite)
+#      Les textes sont ecrits sans accents ; si la police n'a pas de minuscules (gta), les
+#      bulles et le texte defilant passent en majuscules.
+#
+#  --- Les 3 lignes de texte sous l'image ---
+#  paper <couleur>                    couleur de fond des 3 lignes (0 noir 1 rouge 2 vert 3 jaune
+#                                     4 bleu 5 magenta 6 cyan 7 blanc)
+#  defilement "<TEXTE>" [vitesse] [encre]
+#                                     texte en double hauteur qui defile sur les 2 dernieres lignes,
+#                                     en boucle, pendant que le script continue (meme apres "fin")
+#                                     vitesse : images par caractere (4 par defaut) ; encre 1-7 (7)
+#                                     meme police que les bulles (commande police)
+#  defilement off                     arrete le defilement et efface les 2 lignes
+#  attendre_defilement [reste]        attend que le texte defilant n'ait plus que <reste> colonnes
+#                                     a parcourir avant d'etre sorti de l'ecran (4 par defaut ;
+#                                     4 images par colonne a la vitesse 4)
+#
+#  --- Effets sur l'image affichee ---
+#  coucher_soleil <ligne> [vitesse] [bas]
+#                                     coucher de soleil, une ligne sur deux a partir de <ligne> :
+#                                     vers le haut, le jaune (soleil) et le magenta (ciel) deviennent
+#                                     rouges, une ligne toutes les <vitesse> images (10) ; en meme
+#                                     temps vers le bas jusqu'a la ligne <bas>, le cyan (eau) devient
+#                                     bleu (sans <bas> : pas d'eau). Si <ligne> ou <bas> change,
+#                                     changer aussi LINES dans tools\gen_fond_mere.py
+#
+#  fumee <duree>|off                  la fumee de la cigarette, sur fond_mere : 2 figures en alternance,
+#                                     <duree> chacune, pendant que le script continue ; "off" avant de
+#                                     changer d'ecran
+#
+#  --- Lettres ---
+#  lettre <N|O|E|L|0|2|6> <colonne>   la lettre monte du sol et s'y pose (bas en ligne 197)
+#  fondre <colonne> <nombre>          fait fondre <nombre> lettres espacees de 4 colonnes
+#
+#  --- Personnages ---
+#  santa <pose> <colonne>             poses : marche1 marche2 marche3 attaque attaque2
+#                                     (attaque2 : 2e position du lance-flammes, vu de dos)
+#  santa_marche <colonne> <duree d'un pas> [ploc]
+#                                     marche jusqu'a la colonne (figures 1-2-3), s'arrete en marche1
+#  santa_cache                        enleve le Pere Noel
+#      (les figures du Pere et de la Mere Noel prennent la place de la copie de l'image a leur
+#       premiere commande : l'image chargee doit deja etre affichee ; apres, pour afficher ou
+#       fondu_entree, refaire "charger" - la compilation le verifie)
+#  mere <pose> <colonne>              poses : marche1 marche2 marche3 (entre par le bord droit)
+#  mere_marche <colonne> <duree d'un pas> [ploc]
+#  mere_cache
+#
+#  --- Lutins (jusqu'a 8, numeros 0 a 7 ; ils bougent pendant que le script continue) ---
+#  lutin <n> <colonne> <ligne>        place le lutin n, debout, tourne vers la gauche ; ligne = celle
+#                                     des pieds ;
+#                                     colonne de -8 a 39 : en negatif il est en partie hors de l'ecran
+#  lutin_course <n> <colonne> [vitesse]
+#                                     court jusqu'a la colonne, tourne vers la droite (RUN 1-6, une toutes les
+#                                     5 images) ; vitesse = images par colonne (5 par defaut)
+#  lutin_saut <n> [hauteur] [duree]   saute (JUMP 2 en l'air, 3 en redescendant), tourne vers la gauche ;
+#                                     hauteur en lignes (30 par defaut, 63 au plus), duree 32 images
+#                                     par defaut ; il peut sauter en courant
+#  lutin_bond <n> <colonne> <ligne> [hauteur]
+#                                     saute jusqu'a un endroit plus haut (0 a 63 lignes) : il monte
+#                                     sur place, puis passe a la colonne et se pose, pieds en <ligne> ;
+#                                     hauteur = au-dessus de l'arrivee (20 par defaut). Le script attend
+#                                     qu'il soit pose
+#  lutin_cache <n>                    enleve le lutin
+#  objet <n> <objet> <colonne> <ligne> un objet a la place n (memes numeros 0 a 7 que les lutins) ;
+#                                     objets :
+#                                       cadeau_vert (8x25)  cadeau_rouge (8x26)  traineau (19x89)
+#                                     (sucre, piece, cadeau1 et cadeau3 sont retires pour gagner de
+#                                     la place : les remettre dans OBJECTS de tools\gen_lutins.py)
+#                                     (le traineau est gros : quand il bouge, une image du script
+#                                     prend presque deux images, la demo ralentit un peu)
+#                                     ligne = celle du bas de l'objet
+#  objet_course <n> <colonne> [vitesse]   l'objet glisse jusqu'a la colonne
+#  objet_saut <n> [hauteur] [duree]   l'objet saute (ou, avec objet_course, il est lance en cloche)
+#  objet_cache <n>
+#      Les lutins se dessinent sur une page noire (cls) ; ils font 9 colonnes de large : les
+#      espacer d'au moins 9 colonnes. Ils prennent la place de la copie de l'image, comme le
+#      Pere et la Mere Noel : un Pere Noel deja dessine peut rester a l'ecran pendant que des
+#      lutins arrivent, mais il ne peut plus bouger tant qu'il y a des lutins. Il peut aussi
+#      apparaitre apres des lutins ou des objets immobiles (ni course ni saut avant sur cet ecran),
+#      une fois qu'ils sont dessines (attendre 0.5s).
+#  lutin_chute <n> <colonne> [vitesse]
+#                                     sur une image (fond_ville...) : le lutin n (0 a 2) tombe du
+#                                     haut de l'ecran a la colonne, se pose sur le sol de l'image
+#                                     (le premier octet non vide de chaque colonne, sous ses pieds),
+#                                     court vers la droite en le suivant (vitesse = images par
+#                                     colonne, 2 par defaut), retombe si le sol se derobe et
+#                                     disparait en sortant de l'ecran. Le decor reste intact.
+#                                     Trois lutins au plus a la fois ; ne pas les faire se croiser.
+#
+#  --- Bulles ---
+#  bulle <colonne> <ligne> <largeur> <hauteur> <pointe> "<texte>" <lecture>
+#                                      une bulle en caracteres de 6 x 8 pixels : cadre (4 coins,
+#                                      4 cotes) et pointe sous le bord du bas, interieur noir.
+#                                      colonne, ligne : coin haut gauche (colonne 0-39, ligne 0-199)
+#                                      largeur, hauteur : zone de texte, en caracteres et en lignes
+#                                        (le cadre ajoute un caractere de chaque cote, la pointe
+#                                        une ligne de caracteres dessous)
+#                                      pointe : colonne de la pointe ; 22 ou 22g = vers la gauche,
+#                                        22d = vers la droite, - = sans pointe
+#                                      le texte se coupe et se centre tout seul ; il s'ecrit
+#                                      lettre par lettre, reste le temps de lecture puis s'efface
+#                                      exemple : bulle 22 101 16 7 22g "Bonjour !" 2s
+#
+#  --- Logos ---
+#  logo <nom> <colonne|centre> <ligne> [masque]
+#                                     dessine le logo, coin haut gauche en <colonne> (ou centre
+#                                     horizontalement) et <ligne> ; logos : grand_theft (31 x 52) et
+#                                     santa (24 x 51). Sous la ligne 96, logo_cache peut l'effacer ;
+#                                     au-dessus, il reste jusqu'au prochain ecran. Sans masque, tout le
+#                                     rectangle est recouvert ; avec masque, seulement la partie
+#                                     dessinee de chaque ligne (le decor reste autour)
+#  logo_cache <nom>                   l'efface : le decor revient (depuis la copie de l'image)
+#      Les logos et les lettres NOEL 2026 prennent le haut de la copie de l'image : l'image doit
+#      etre affichee avant. Un logo deja dessine peut rester quand le Pere Noel ou les lutins
+#      arrivent, mais ne peut plus etre efface par logo_cache. Pendant un logo, pas de grande
+#      bulle (plus de 1024 octets : (largeur + 2) x (hauteur + 2 + pointe) x 8) ; idem quand la
+#      Mere Noel est a l'ecran.
+#
+#  fin                                la demo s'arrete la (la neige continue) ; la touche ESC
+#                                     rend alors la main au BASIC (reset simple)
+# =====================================================================================
+
+
+# ----- Tableau 1 : NOEL 2026 -----
+
+police gta
+charger fond_solo
+encre_blanche 100
+sol 198 2
+afficher direct
+
+# ouverture : les logos "grand theft" et "santa"
+attendre 2s
+musique jingle
+logo grand_theft centre 110
+attendre 2s
+logo santa centre 148 masque   # par-dessus le bas du premier logo, sans effacer ses pixels
+attendre 5s
+logo_cache santa
+logo_cache grand_theft
+neige on
+
+attendre 1s
+lettre N 2
+attendre 1.75s          # + ~0.25 s de montee : une lettre toutes les 2 s
+lettre O 6
+attendre 1.75s
+lettre E 10
+attendre 1.75s
+lettre L 14
+attendre 3.75s          # l'espace entre NOEL et 2026
+lettre 2 22
+attendre 1.75s
+lettre 0 26
+attendre 1.75s
+lettre 2 30
+attendre 1.75s
+lettre 6 34
+
+# ----- Don Claus fait fondre NOEL -----
+
+attendre 2s
+musique fin             # la musique finit sa phrase (jusqu'a la fin de la prochaine ronde) et s'arrete
+attendre 1.5s           # un temps de silence...
+santa marche1 0         # ...et Don Claus apparait
+attendre 1s
+santa attaque 0
+attendre 5
+psssh on
+fondre 2 2              # N, O...
+santa attaque2 0        # 2e position du lance-flammes
+fondre 10 2             # ...E, L
+psssh off
+santa marche1 0
+
+santa_marche 13 8 ploc
+
+santa attaque 13
+attendre 5
+psssh on
+fondre 22 2             # 2, 0...
+santa attaque2 13
+fondre 30 2             # ...2, 6
+psssh off
+santa marche1 13
+
+# ----- Don Claus parle -----
+
+attendre 1s
+bulle 22 101 16 6 22g "Fini Noël !\nMoi, Don Claus, j'ai pris le pouvoir. Fini les jouets en bois" 4s
+attendre 1s
+bulle 22 101 16 7 22g "je contrôle le trafic de sucre glace (sucre d'orge coupé à la neige) et de consoles rétro de contrebande." 5s
+
+# ----- Tableau 2 : la Mere Noel arrive -----
+
+attendre 1s
+musique mrs_claus
+mere marche1 39
+mere_marche 25 8 ploc
+attendre 1s
+
+# ------ Mere Noel parle
+bulle 0 101 23 1 24d "que se passe t il ici ?" 2s
+
+# ----- Don Claus parle -----
+bulle 1 101 17 3 5g "Que fais tu là ?\nRetourne à \ntes fourneaux" 4s
+attendre 2s
+
+bulle 0 101 26 1 24d "tu vas retourner au pôle !" 4s
+
+fondu_sortie 2
+paper 0
+
+charger fond_mere
+afficher direct
+fumee 0.5s                  # la fumee de la cigarette : 2 figures, une toutes les 0,5 s
+
+defilement "ETEINS CE LANCE-FLAMMES, DON CLAUS, TU VAS FINIR PAR FAIRE FONDRE TOUTE LA BANQUISE AVANT MEME LE REVEILLON ! FRANCHEMENT, REGARDE-TOI... TU TE PRENDS POUR LE PARRAIN DE VICE CITY AVEC TES LUNETTES NOIRES ET TES CHAINES EN OR. TOUT LE POLE NORD EST AU COURANT DE TES PETITES AFFAIRES : LE TRAFIC DE SUCRE GLACE COUPE A LA NEIGE FRAICHE, LE MONOPOLE SUR LES VIEILLES CONSOLES 8-BIT DE CONTREBANDE, ET LES ENTREPOTS REMPLIS D'ORIC ATMOS TOMBES DU TRAINEAU ! PENDANT QUE TU JOUES LES CAIDS SOUS LES PALMIERS, LES CHAINES D'ASSEMBLAGE SONT A L'ARRET ET LES LUTINS COMMENCENT SERIEUSEMENT A PERDRE PATIENCE. ALORS RANGE TON CIGARE, REMETS LE CAP AU NORD ET RENTRE A L'ATELIER AVANT QUE LA SITUATION NE DEGENERE... PARCE QUE CROIS-MOI, LES PETITS GARS DE LA FABRIQUE N'ONT PAS L'INTENTION DE TE LAISSER GACHER NOEL CETTE ANNEE !" 4
+attendre_defilement 160     # il reste environ 160 colonnes a defiler (13 s)
+coucher_soleil 153 7 181    # depuis l'horizon (ligne 153), une ligne sur 2 : le ciel vers le haut (11 s)
+                            # et, en meme temps, l'eau vers le bas jusqu'a la ligne 181
+attendre_defilement 4       # le texte est presque sorti de l'ecran
+
+# ----- Tableau 3 : l'invasion des lutins, en ville -----
+
+fumee off
+fondu_sortie 2
+defilement off
+charger fond_ville
+fondu_entree 2
+musique elf_invasion
+attendre 1s
+
+# trois vagues de trois lutins : ils tombent du haut de l'ecran a gauche, se posent sur la
+# pente et la descendent vers la droite (0,8 s d'ecart : ils ne se croisent pas) ; colonnes 10
+# et 11 : a droite de l'enseigne et du batiment, pour que leurs couleurs ne se melent pas
+lutin_chute 0 10 3
+attendre 0.8s
+lutin_chute 1 11 3
+attendre 0.8s
+lutin_chute 2 10 3
+attendre 1.6s
+lutin_chute 0 11 3
+attendre 0.8s
+lutin_chute 1 10 3
+attendre 0.8s
+lutin_chute 2 11 3
+attendre 1.6s
+lutin_chute 0 10 3
+attendre 0.8s
+lutin_chute 1 11 3
+attendre 0.8s
+lutin_chute 2 10 3
+attendre 4s
+
+# ----- Ecran 4 : le traineau -----
+
+fondu_sortie 2
+charger noir                # ecran vide
+sol 198 2 4                 # sol en lignes 198-199, encre bleu fonce
+afficher direct
+paper 0                     # les 3 lignes du bas en noir
+musique redemption
+
+# 0. le traineau et les cadeaux, seuls
+objet 0 traineau 9 197      # traineau : colonnes 9-27 (colonne 9 : la plus proche du Pere Noel
+                            # sans que leurs couleurs se melent ; en 7 ou 8, ca deborde)
+objet 1 cadeau_rouge 28 197 # deux cadeaux au sol a droite du traineau
+objet 2 cadeau_vert 34 197
+attendre 1.5s
+
+# 1. le Pere Noel apparait a gauche du traineau (colonnes 0-9)
+santa marche1 0
+attendre 0.5s
+bulle 0 70 14 2 4 "Hou hou, je suis de retour" 3s
+attendre 0.5s
+
+# 2. un lutin apparait a l'extreme droite, sur le cadeau vert
+lutin 3 34 172
+attendre 0.25s
+bulle 25 104 13 1 36g "Que veux-tu ?" 2s
+attendre 0.5s
+
+# 3. le Pere Noel, puis le lutin saute sur le cadeau de gauche (le rouge)
+bulle 0 78 14 1 4 "Salut les amis" 5s
+attendre 0.5s
+lutin_bond 3 28 171
+
+# 4. le Pere Noel
+bulle 0 70 15 2 4 "De retour pour\nla distribution" 5s
+attendre 0.1s
+
+# 5. le lutin saute sur le traineau
+lutin_bond 3 15 108
+bulle 12 46 11 1 17 "Excellent" 2s
+attendre 0.5s
+
+# 6. le second lutin apparait a l'extreme droite, sur le cadeau vert
+lutin 4 34 172
+attendre 0.1s
+
+# 7. le lutin du traineau
+bulle 12 22 14 4 17 "Nous avons préparé le traineau" 5s
+attendre 0.25s
+
+# 8. le second lutin saute sur le cadeau de gauche et parle
+lutin_bond 4 28 171
+bulle 24 80 13 4 30g "C'est parti pour la\ntournée des cheminées" 5s
+attendre 1s
+
+# ----- Ecran 5 : mission accomplie -----
+
+fondu_sortie 2
+charger noir
+sol 198 2 4
+afficher direct
+musique mission_passed
+logo grand_theft centre 8   # en haut de l'ecran (au-dessus de la ligne 96 : ils restent jusqu'au
+logo santa centre 46 masque # prochain ecran, logo_cache ne peut pas les effacer)
+santa marche1 2             # le Pere Noel a gauche, la Mere Noel plus loin a droite
+mere marche1 29
+attendre 1s
+bulle 13 100 16 2 13g "Joyeux Noel,\nMiss Santa" 5s
+attendre 0.5s
+santa_marche 10 6 ploc      # ils se rapprochent chacun leur tour...
+attendre 0.5s
+mere_marche 19 6 ploc       # ...jusqu'a se toucher : Pere Noel colonnes 10-19, Mere Noel 19-29
+                            # (sa 1re colonne d'attributs recouvre la derniere du Pere Noel, qui ne
+                            # sert qu'a remettre l'encre : leurs couleurs ne se melent pas)
+defilement "MISSION PASSED! RESPECT + ... DON CLAUS A RENDU LES ARMES, BRULE SON ARGENT SALE ET REPRIS LES RENES DU TRAINEAU POUR SAUVER NOEL ! ... VOUS VENEZ DE DECOUVRIR GRAND THEFT SANTA : POLE NORD VICE, UNE DEMO REALISEE PAR COCO DE DMACONCEPT SUR ORIC ATMOS EN MODE HIRES ... CODE 6502 : CLAUDE ET COCO ... GRAPHISMES PIXEL ART, SPRITES ET DECORS : COCO ... MUSIQUES CHIPTUNE AY-3-8912 (50 HZ) : GEMINI ET CLAUDE ... SALUTATIONS SPECIALES A TOUTE LA SCENE RETRO ORIC, AUX MEMBRES DU CEO (CLUB EUROPE ORIC), AUX DEVELOPPEURS OSDK ET A TOUS LES PASSIONNES DU 6502 QUI FONT VIVRE NOS MACHINES 8-BIT ENCORE AUJOURD'HUI ! ... JOYEUX NOEL A TOUS ET BONNE ANNEE ! ... PROFITEZ BIEN DE LA MUSIQUE ... REBOOT  ... ...   " 4
+attendre_defilement 4       # on attend la fin du texte
+
+# ----- Ecran final -----
+
+fondu_sortie 2
+defilement off
+musique off
+charger noir
+afficher direct
+logo grand_theft centre 110
+logo santa centre 148 masque
+attendre 2s
+
+fin
+
+
+# ----- Exemples d'effets (copier au-dessus de "fin" pour essayer) -----
+# fondu_sortie 2
+# cls direct
+# charger fond_solo
+# encre_blanche 100
+# sol 198 2
+# fondu_entree 2
+# cls rideau 1
+# afficher store 2
+# cls centre 4
+# afficher gauche 1

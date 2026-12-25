@@ -1,0 +1,23 @@
+# Compilation : recree par osdk_build.bat
+/BUILD/
+
+# Etapes intermediaires, recreees par osdk_makedata.bat (osdk_build.bat a besoin des trois fichiers gardes)
+/datas/*.bin
+/datas/*.pak
+!/datas/letters.bin
+!/datas/fond_solo.pak
+!/datas/fond_mere.pak
+
+# Python
+__pycache__/
+*.pyc
+
+# Systeme et editeurs
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# Reglages personnels de Claude Code
+.claude/
